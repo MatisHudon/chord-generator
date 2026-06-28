@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Chord Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0D0D0D;
+      --gold: #C9A84C;
+      --gold-dim: rgba(201,168,76,0.15);
+      --white: #F0EDE6;
+      --grey: #3A3A3A;
+      --grey-text: #888;
+    }
+
+    html {
+      height: 100%;
+      height: -webkit-fill-available;
+    }
+
+    body {
+      min-height: 100%;
+      min-height: -webkit-fill-available;
+      background: var(--bg);
+      color: var(--white);
+      font-family: 'JetBrains Mono', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      /* cursor: pointer sur body aide iOS à propager les events */
+      cursor: pointer;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0; right: 0; bottom: 0; left: 0;
+      background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.7) 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .stage {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 0 40px;
+    }
+
+    .label {
+      font-size: clamp(11px, 1.8vw, 14px);
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: var(--gold);
+      opacity: 0.7;
+      margin-bottom: 28px;
+      font-weight: 300;
+    }
+
+    .chord-display {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      opacity: 1;
+      -webkit-transition: opacity 0.15s ease;
+      transition: opacity 0.15s ease;
+    }
+
+    .chord-display.fade { opacity: 0; }
+
+    .note {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(100px, 22vw, 200px);
+      font-weight: normal;
+      line-height: 0.9;
+      color: var(--white);
+      letter-spacing: -2px;
+      text-shadow: 0 0 40px rgba(240,237,230,0.08), 1px 1px 0 rgba(255,255,255,0.04);
+    }
+
+    .type {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: clamp(52px, 11vw, 104px);
+      font-weight: normal;
+      color: var(--gold);
+      line-height: 1.0;
+      letter-spacing: 2px;
+      margin-top: 8px;
+      text-shadow: 0 0 30px rgba(201,168,76,0.3);
+    }
+
+    .divider {
+      width: clamp(60px, 12vw, 120px);
+      height: 1px;
+      background: var(--grey);
+      margin: 36px 0 32px;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* Tous les boutons sont des <a> avec role=button — iOS les reconnaît mieux */
+    .btn {
+      display: inline-block;
+      background: none;
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: clamp(12px, 2vw, 15px);
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      padding: 16px 44px;
+      cursor: pointer;
+      border-radius: 2px;
+      -webkit-transition: background 0.2s;
+      transition: background 0.2s;
+      -webkit-tap-highlight-color: rgba(201,168,76,0.2);
+      text-decoration: none;
+      white-space: nowrap;
+      /* iOS nécessite ces deux props pour cliquer sur un <a> sans href */
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .btn:active { background: var(--gold-dim); }
+    .btn.playing { background: var(--gold-dim); }
+
+    .speed-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .speed-label {
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--grey-text);
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .speed-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: none;
+      border: 1px solid var(--grey);
+      color: var(--grey-text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 22px;
+      width: 48px;
+      height: 48px;
+      border-radius: 2px;
+      cursor: pointer;
+      line-height: 1;
+      -webkit-tap-highlight-color: rgba(201,168,76,0.2);
+      text-decoration: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .speed-btn:active { border-color: var(--gold); color: var(--gold); }
+
+    .speed-value {
+      font-size: clamp(18px, 3vw, 22px);
+      color: var(--white);
+      min-width: 52px;
+      text-align: center;
+      letter-spacing: 0.05em;
+    }
+
+    @-webkit-keyframes progress-fill {
+      from { width: 0%; }
+      to   { width: 100%; }
+    }
+    @keyframes progress-fill {
+      from { width: 0%; }
+      to   { width: 100%; }
+    }
+
+    .progress-wrap {
+      width: clamp(160px, 40vw, 320px);
+      height: 2px;
+      background: var(--grey);
+      border-radius: 1px;
+      margin-top: 28px;
+      overflow: hidden;
+      opacity: 0;
+      -webkit-transition: opacity 0.3s;
+      transition: opacity 0.3s;
+    }
+
+    .progress-wrap.visible { opacity: 1; }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--gold);
+      border-radius: 1px;
+    }
+
+    .progress-bar.running {
+      -webkit-animation: progress-fill linear forwards;
+      animation: progress-fill linear forwards;
+    }
+
+    .counter {
+      margin-top: 20px;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--grey-text);
+      font-weight: 300;
+      min-height: 16px;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 36px;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--grey-text);
+      opacity: 1;
+      -webkit-transition: opacity 0.5s;
+      transition: opacity 0.5s;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .hint.hidden { opacity: 0; }
+  </style>
+</head>
+<body>
+
+  <div class="stage">
+    <div class="label">chord generator</div>
+
+    <div class="chord-display" id="display">
+      <div class="note" id="note">—</div>
+      <div class="type" id="type"></div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="controls">
+      <div class="speed-block">
+        <div class="speed-label">secondes</div>
+        <div class="speed-row">
+          <a class="speed-btn" id="btnMinus" role="button">−</a>
+          <div class="speed-value" id="speed-val">5s</div>
+          <a class="speed-btn" id="btnPlus" role="button">+</a>
+        </div>
+      </div>
+
+      <a class="btn" id="playBtn" role="button">▶ Auto</a>
+      <a class="btn" id="nextBtn" role="button">Suivant</a>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="counter" id="counter"></div>
+  </div>
+
+  <div class="hint" id="hint">appuyez pour commencer</div>
+
+  <script>
+    var notes = ['A','A#','Bb','B','C','C#','Db','D','D#','Eb','E','F','F#','Gb','G','G#','Ab'];
+    var types = ['M7','7','m7'];
+
+    var count = 0;
+    var lastNote = null;
+    var lastType = null;
+    var intervalSeconds = 5;
+    var autoTimer = null;
+    var isPlaying = false;
+    var nextTick = 0;
+
+    function tap(el, fn) {
+      var didFire = false;
+      el.addEventListener('touchend', function(e) {
+        e.preventDefault();
+        if (didFire) return;
+        didFire = true;
+        setTimeout(function() { didFire = false; }, 400);
+        fn();
+      });
+      el.addEventListener('click', function(e) {
+        e.preventDefault();
+        if (didFire) return;
+        didFire = true;
+        setTimeout(function() { didFire = false; }, 400);
+        fn();
+      });
+    }
+
+    function pick(arr, last) {
+      var choice;
+      do { choice = arr[Math.floor(Math.random() * arr.length)]; }
+      while (arr.length > 1 && choice === last);
+      return choice;
+    }
+
+    function generate() {
+      var display = document.getElementById('display');
+      var noteEl  = document.getElementById('note');
+      var typeEl  = document.getElementById('type');
+      var counter = document.getElementById('counter');
+      document.getElementById('hint').classList.add('hidden');
+
+      display.classList.add('fade');
+      setTimeout(function() {
+        var note = pick(notes, lastNote);
+        var type = pick(types, lastType);
+        lastNote = note;
+        lastType = type;
+        count++;
+        noteEl.textContent = note;
+        typeEl.textContent = type;
+        counter.textContent = count > 1 ? '#' + count : '';
+        display.classList.remove('fade');
+      }, 150);
+    }
+
+    function startProgress() {
+      var bar  = document.getElementById('progressBar');
+      var wrap = document.getElementById('progressWrap');
+      wrap.classList.add('visible');
+      bar.classList.remove('running');
+      bar.style.width = '0%';
+      void bar.offsetWidth;
+      bar.style.setProperty('-webkit-animation-duration', intervalSeconds + 's');
+      bar.style.setProperty('animation-duration', intervalSeconds + 's');
+      bar.classList.add('running');
+    }
+
+    function resetProgress() {
+      var bar = document.getElementById('progressBar');
+      bar.classList.remove('running');
+      bar.style.width = '0%';
+    }
+
+    function scheduleTick() {
+      if (!isPlaying) return;
+      var delay = Math.max(0, nextTick - Date.now());
+      autoTimer = setTimeout(function() {
+        if (!isPlaying) return;
+        generate();
+        startProgress();
+        nextTick = Date.now() + intervalSeconds * 1000;
+        scheduleTick();
+      }, delay);
+    }
+
+    function startAuto() {
+      isPlaying = true;
+      document.getElementById('playBtn').textContent = '■ Stop';
+      document.getElementById('playBtn').classList.add('playing');
+      generate();
+      startProgress();
+      nextTick = Date.now() + intervalSeconds * 1000;
+      scheduleTick();
+    }
+
+    function stopAuto() {
+      isPlaying = false;
+      clearTimeout(autoTimer);
+      autoTimer = null;
+      document.getElementById('playBtn').textContent = '▶ Auto';
+      document.getElementById('playBtn').classList.remove('playing');
+      resetProgress();
+      document.getElementById('progressWrap').classList.remove('visible');
+    }
+
+    function toggleAuto() {
+      if (isPlaying) { stopAuto(); } else { startAuto(); }
+    }
+
+    function changeSpeed(delta) {
+      var newVal = Math.min(30, Math.max(1, intervalSeconds + delta));
+      if (newVal === intervalSeconds) return;
+      intervalSeconds = newVal;
+      document.getElementById('speed-val').textContent = intervalSeconds + 's';
+      if (isPlaying) {
+        clearTimeout(autoTimer);
+        nextTick = Date.now() + intervalSeconds * 1000;
+        resetProgress();
+        startProgress();
+        scheduleTick();
+      }
+    }
+
+    // Branchement des boutons via tap()
+    tap(document.getElementById('playBtn'), toggleAuto);
+    tap(document.getElementById('nextBtn'), generate);
+    tap(document.getElementById('btnMinus'), function() { changeSpeed(-1); });
+    tap(document.getElementById('btnPlus'),  function() { changeSpeed(1);  });
+
+    document.addEventListener('visibilitychange', function() {
+      if (!isPlaying || document.visibilityState !== 'visible') return;
+      clearTimeout(autoTimer);
+      if (Date.now() >= nextTick) {
+        generate();
+        startProgress();
+        nextTick = Date.now() + intervalSeconds * 1000;
+      }
+      scheduleTick();
+    });
+  </script>
+</body>
+</html>
